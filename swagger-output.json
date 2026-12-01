@@ -2,33 +2,47 @@
   "openapi": "3.0.0",
   "info": {
     "title": "Plataforma de Cursos API REST",
-    "description": "API REST para usuarios, categorías, cursos y notificaciones.",
-    "version": "2.0.0"
+    "description": "API REST para la plataforma global de cursos. Incluye autenticación, gestión de usuarios, catálogo, inscripciones, progreso académico y analíticas administrativas.",
+    "version": "2.1.0"
   },
   "servers": [
     {
       "url": "http://localhost:3000",
-      "description": "Servidor local"
+      "description": "Servidor local de desarrollo"
     }
   ],
   "tags": [
     {
-      "name": "Health"
+      "name": "Health",
+      "description": "Estado y disponibilidad de la API"
     },
     {
-      "name": "Autenticación"
+      "name": "Autenticación",
+      "description": "Registro, inicio de sesión y gestión de credenciales"
     },
     {
-      "name": "Usuarios"
+      "name": "Usuarios",
+      "description": "Perfiles y administración de usuarios"
     },
     {
-      "name": "Categorías"
+      "name": "Categorías",
+      "description": "Gestión y consulta de categorías"
     },
     {
-      "name": "Cursos"
+      "name": "Cursos",
+      "description": "Catálogo y administración de cursos"
     },
     {
-      "name": "Notificaciones"
+      "name": "Inscripciones",
+      "description": "Inscripciones, cancelaciones y progreso académico"
+    },
+    {
+      "name": "Analíticas",
+      "description": "Indicadores y estadísticas administrativas"
+    },
+    {
+      "name": "Notificaciones",
+      "description": "Envío de notificaciones por correo electrónico"
     }
   ],
   "paths": {
@@ -667,6 +681,270 @@
           }
         }
       }
+    },
+    "/api/v1/enrollments/": {
+      "post": {
+        "tags": [
+          "Inscripciones"
+        ],
+        "description": "",
+        "responses": {
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/enrollments/me": {
+      "get": {
+        "tags": [
+          "Inscripciones"
+        ],
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/enrollments/{id}": {
+      "get": {
+        "tags": [
+          "Inscripciones"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/enrollments/{id}/progress": {
+      "patch": {
+        "tags": [
+          "Inscripciones"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/enrollments/{id}/cancel": {
+      "patch": {
+        "tags": [
+          "Inscripciones"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/analytics/overview": {
+      "get": {
+        "tags": [
+          "Analíticas"
+        ],
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/analytics/top-courses": {
+      "get": {
+        "tags": [
+          "Analíticas"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/analytics/enrollment-trends": {
+      "get": {
+        "tags": [
+          "Analíticas"
+        ],
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -674,7 +952,8 @@
       "bearerAuth": {
         "type": "http",
         "scheme": "bearer",
-        "bearerFormat": "JWT"
+        "bearerFormat": "JWT",
+        "description": "Ingresa el JWT obtenido al iniciar sesión."
       }
     }
   }
