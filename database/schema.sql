@@ -31,6 +31,7 @@ CREATE TABLE courses (
     id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     title VARCHAR(200) NOT NULL,
     description TEXT,
+    content TEXT,
     price NUMERIC(10, 2) NOT NULL DEFAULT 0.00
         CHECK (price >= 0),
     category_id INTEGER NOT NULL
@@ -123,3 +124,33 @@ CREATE INDEX IF NOT EXISTS idx_enrollments_course_status
 
 CREATE INDEX IF NOT EXISTS idx_enrollments_status
     ON enrollments(status);
+
+-- ============================================================
+-- MODULO DE TRADUCCIONES DE CURSOS
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS course_translations (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+
+    course_id INTEGER NOT NULL
+        REFERENCES courses(id) ON DELETE CASCADE,
+
+    language_code VARCHAR(5) NOT NULL
+        CHECK (language_code IN ('en', 'fr')),
+
+    title VARCHAR(200) NOT NULL,
+    description TEXT,
+    content TEXT,
+
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT uq_course_translations_course_language
+        UNIQUE (course_id, language_code)
+);
+
+CREATE INDEX IF NOT EXISTS idx_course_translations_course_id
+    ON course_translations(course_id);
+
+CREATE INDEX IF NOT EXISTS idx_course_translations_language
+    ON course_translations(language_code);

@@ -9,10 +9,10 @@ const doc = {
     info: {
         title: 'Plataforma de Cursos API REST',
         description:
-            'API REST para la plataforma global de cursos. ' +
+            'API REST multilingüe para la plataforma global de cursos. ' +
             'Incluye autenticación, gestión de usuarios, catálogo, ' +
             'inscripciones, progreso académico y analíticas administrativas.',
-        version: '2.1.0'
+        version: '2.2.0'
     },
 
     servers: [
@@ -50,6 +50,10 @@ const doc = {
         {
             name: 'Analíticas',
             description: 'Indicadores y estadísticas administrativas'
+        },
+        {
+            name: 'Traducciones',
+            description: 'Consulta y administración de contenidos en español, inglés y francés'
         },
         {
             name: 'Notificaciones',

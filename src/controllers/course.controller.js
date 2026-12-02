@@ -3,8 +3,9 @@ const { pool } = require('../config/database');
 const { Course } = require('../models');
 const courseController = {};
 const selectCourses = `
-  SELECT c.id, c.title, c.description, c.price, c.category_id, c.created_by,
-         c.created_at, c.updated_at, cat.name AS category_name
+  SELECT c.id, c.title, c.description, c.content, c.price,
+         c.category_id, c.created_by, c.created_at, c.updated_at,
+         cat.name AS category_name
   FROM courses c JOIN categories cat ON cat.id = c.category_id`;
 
 function validId(value) {
@@ -66,12 +67,23 @@ courseController.create = async (req, res, next) => {
     const body = req.body || {};
     const title = String(body.title || '').trim();
     const description = body.description ?? null;
+    const content = body.content ?? null;
     const price = Number(body.price ?? 0);
     const categoryId = validId(body.category_id);
     if (!title || title.length > 200) return res.status(400).json({ success: false, message: 'El título es obligatorio (máximo 200 caracteres).' });
+    if (content !== null && typeof content !== 'string') {
+      return res.status(400).json({ success: false, message: 'El contenido debe ser texto o null.' });
+    }
     if (!Number.isFinite(price) || price < 0) return res.status(400).json({ success: false, message: 'El precio debe ser mayor o igual a cero.' });
     if (!categoryId) return res.status(400).json({ success: false, message: 'category_id debe ser un entero positivo.' });
-    const course = await Course.create({ title, description, price, category_id: categoryId, created_by: req.user.id });
+    const course = await Course.create({
+      title,
+      description,
+      content,
+      price,
+      category_id: categoryId,
+      created_by: req.user.id
+    });
     const result = await pool.query(`${selectCourses} WHERE c.id = $1`, [course.id]);
     return res.status(201).json({ success: true, data: result.rows[0] });
   } catch (error) { return next(error); }
@@ -91,6 +103,14 @@ courseController.update = async (req, res, next) => {
       updates.title = body.title.trim();
     }
     if (body.description !== undefined) updates.description = body.description;
+
+    if (body.content !== undefined) {
+      if (body.content !== null && typeof body.content !== 'string') {
+        return res.status(400).json({ success: false, message: 'El contenido debe ser texto o null.' });
+      }
+      updates.content = body.content;
+    }
+
     if (body.price !== undefined) {
       const price = Number(body.price);
       if (!Number.isFinite(price) || price < 0) return res.status(400).json({ success: false, message: 'Precio no válido.' });
