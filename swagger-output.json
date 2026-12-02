@@ -2,8 +2,8 @@
   "openapi": "3.0.0",
   "info": {
     "title": "Plataforma de Cursos API REST",
-    "description": "API REST para la plataforma global de cursos. Incluye autenticación, gestión de usuarios, catálogo, inscripciones, progreso académico y analíticas administrativas.",
-    "version": "2.1.0"
+    "description": "API REST multilingüe para la plataforma global de cursos. Incluye autenticación, gestión de usuarios, catálogo, inscripciones, progreso académico y analíticas administrativas.",
+    "version": "2.2.0"
   },
   "servers": [
     {
@@ -39,6 +39,10 @@
     {
       "name": "Analíticas",
       "description": "Indicadores y estadísticas administrativas"
+    },
+    {
+      "name": "Traducciones",
+      "description": "Consulta y administración de contenidos en español, inglés y francés"
     },
     {
       "name": "Notificaciones",
@@ -680,6 +684,178 @@
             "description": "Not Found"
           }
         }
+      }
+    },
+    "/api/v1/courses/{id}/translation": {
+      "get": {
+        "tags": [
+          "Traducciones"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{courseId}/translations": {
+      "get": {
+        "tags": [
+          "Traducciones"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "courseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/courses/{courseId}/translations/{languageCode}": {
+      "put": {
+        "tags": [
+          "Traducciones"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "courseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "languageCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "409": {
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "example": "any"
+                  },
+                  "description": {
+                    "example": "any"
+                  },
+                  "content": {
+                    "example": "any"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Traducciones"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "courseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "languageCode",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/v1/enrollments/": {
