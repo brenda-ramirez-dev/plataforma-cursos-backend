@@ -1,16 +1,35 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'config/app_theme.dart';
+import 'l10n/app_strings.dart';
+import 'providers/settings_provider.dart';
+import 'screens/login_screen.dart';
 
 void main() {
-  runApp(const MainApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(
+    ChangeNotifierProvider(
+      create: (_) => SettingsProvider(),
+      child: const CursosApp(),
+    ),
+  );
 }
 
-class MainApp extends StatelessWidget {
-  const MainApp({super.key});
+class CursosApp extends StatelessWidget {
+  const CursosApp({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
-      home: Scaffold(body: Center(child: Text('Hello World!'))),
+    final settings = context.watch<SettingsProvider>();
+    final lang = settings.languageCode;
+
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: AppStrings.get(lang, 'appTitle'),
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: settings.themeMode,
+      home: const LoginScreen(),
     );
   }
 }
