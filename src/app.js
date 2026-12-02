@@ -12,6 +12,9 @@ const swaggerDocument = require('../swagger-output.json');
 const userRoutes = require('./routes/userRoutes');
 const categoryRoutes = require('./routes/category.routes');
 const courseRoutes = require('./routes/course.routes');
+const courseTranslationRoutes = require('./routes/courseTranslation.routes');
+const enrollmentRoutes = require('./routes/enrollment.routes');
+const analyticsRoutes = require('./routes/analytics.routes');
 
 const app = express();
 
@@ -64,6 +67,23 @@ app.use('/api/v1', apiLimiter);
 app.use('/api/v1', userRoutes);
 app.use('/api/v1/categories', categoryRoutes);
 app.use('/api/v1/courses', courseRoutes);
+app.use('/api/v1/courses', courseTranslationRoutes);
+app.use(
+    '/api/v1/enrollments',
+    enrollmentRoutes
+    /*
+    #swagger.tags = ['Inscripciones']
+    #swagger.security = [{ "bearerAuth": [] }]
+    */
+);
+app.use(
+    '/api/v1/analytics',
+    analyticsRoutes
+    /*
+    #swagger.tags = ['Analíticas']
+    #swagger.security = [{ "bearerAuth": [] }]
+    */
+);
 
 app.use((req, res) => {
   res.status(404).json({
