@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../config/app_theme.dart';
 import '../l10n/app_strings.dart';
 import '../providers/settings_provider.dart';
+import '../services/auth_service.dart';
 import 'main_shell_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -26,25 +27,50 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _fillDemoCredentials() {
-    _emailController.text = 'estudiante@udg.mx';
-    _passwordController.text = '123456';
+  void _fillStudentDemo() {
+    _emailController.text = 'alumno@cursoscloud.com';
+    _passwordController.text = 'AlumnoCursos2026!';
+  }
+
+  void _fillAdminDemo() {
+    _emailController.text = 'admin@cursoscloud.com';
+    _passwordController.text = 'AdminCursos2026!';
   }
 
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
-    await Future.delayed(const Duration(milliseconds: 700));
-    if (!mounted) return;
+    final typedEmail = _emailController.text.trim();
 
-    setState(() => _isLoading = false);
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) =>
-            MainShellScreen(userEmail: _emailController.text.trim()),
-      ),
-    );
+    try {
+      final data = typedEmail == 'alumno@cursoscloud.com'
+          ? await AuthService.loginOrCreateDemoStudent()
+          : await AuthService.login(typedEmail, _passwordController.text);
+
+      if (!mounted) return;
+      final userMap = data['user'] as Map?;
+      final userEmail = userMap?['email']?.toString() ?? typedEmail;
+
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => MainShellScreen(userEmail: userEmail),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final cleanMessage = e.toString().replaceFirst('Exception: ', '');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(cleanMessage),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   @override
@@ -57,7 +83,6 @@ class _LoginScreenState extends State<LoginScreen> {
       body: SingleChildScrollView(
         child: Column(
           children: [
-            // Cabecera con degradado azul marino e índigo
             Container(
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(24, 48, 24, 56),
@@ -78,18 +103,24 @@ class _LoginScreenState extends State<LoginScreen> {
                           icon: const Icon(Icons.language, color: Colors.white),
                           onSelected: settings.setLanguage,
                           itemBuilder: (_) => const [
-                            PopupMenuItem(value: 'es', child: Text('Español (ES)')),
-                            PopupMenuItem(value: 'en', child: Text('English (EN)')),
-                            PopupMenuItem(value: 'fr', child: Text('Français (FR)')),
+                            PopupMenuItem(
+                                value: 'es', child: Text('Español (ES)')),
+                            PopupMenuItem(
+                                value: 'en', child: Text('English (EN)')),
+                            PopupMenuItem(
+                                value: 'fr', child: Text('Français (FR)')),
                           ],
                         ),
                         IconButton(
                           tooltip: AppStrings.get(lang, 'darkMode'),
                           icon: Icon(
-                            settings.isDarkMode ? Icons.light_mode : Icons.dark_mode,
+                            settings.isDarkMode
+                                ? Icons.light_mode
+                                : Icons.dark_mode,
                             color: Colors.white,
                           ),
-                          onPressed: () => settings.toggleTheme(!settings.isDarkMode),
+                          onPressed: () =>
+                              settings.toggleTheme(!settings.isDarkMode),
                         ),
                       ],
                     ),
@@ -130,8 +161,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
             ),
-
-            // Tarjeta flotante de inicio de sesión
             Transform.translate(
               offset: const Offset(0, -28),
               child: Padding(
@@ -190,23 +219,36 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               validator: (value) {
                                 if (value == null || value.length < 6) {
-                                  return AppStrings.get(lang, 'invalidPassword');
+                                  return AppStrings.get(
+                                      lang, 'invalidPassword');
                                 }
                                 return null;
                               },
                             ),
                             const SizedBox(height: 8),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton.icon(
-                                onPressed: _fillDemoCredentials,
-                                icon: Icon(
-                                  Icons.auto_awesome,
-                                  size: 16,
-                                  color: colors.primary,
+                            Wrap(
+                              alignment: WrapAlignment.end,
+                              spacing: 4,
+                              children: [
+                                TextButton.icon(
+                                  onPressed: _fillStudentDemo,
+                                  icon: Icon(
+                                    Icons.auto_awesome,
+                                    size: 16,
+                                    color: colors.primary,
+                                  ),
+                                  label: Text(AppStrings.get(lang, 'fillDemo')),
                                 ),
-                                label: Text(AppStrings.get(lang, 'fillDemo')),
-                              ),
+                                TextButton.icon(
+                                  onPressed: _fillAdminDemo,
+                                  icon: Icon(
+                                    Icons.admin_panel_settings_outlined,
+                                    size: 16,
+                                    color: colors.secondary,
+                                  ),
+                                  label: const Text('Demo Admin'),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 12),
                             FilledButton(

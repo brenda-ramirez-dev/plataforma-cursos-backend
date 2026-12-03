@@ -9,6 +9,8 @@ class CourseModel {
   final int durationHours;
   final double rating;
   bool isEnrolled;
+  int? enrollmentId;
+  double progress;
 
   CourseModel({
     required this.id,
@@ -21,7 +23,43 @@ class CourseModel {
     required this.durationHours,
     required this.rating,
     this.isEnrolled = false,
+    this.enrollmentId,
+    this.progress = 0.0,
   });
+
+  factory CourseModel.fromJson(Map json, {Map? categoryNamesById}) {
+    final parsedId = int.tryParse('${json['id'] ?? 0}') ?? 0;
+    final parsedCatId =
+        int.tryParse('${json['category_id'] ?? json['categoryId'] ?? 1}') ??
+            1;
+    final parsedPrice = double.tryParse('${json['price'] ?? 0}') ?? 0.0;
+    final rawTitle = (json['title'] ?? '').toString();
+    final rawDescription = (json['description'] ?? '').toString();
+    final catName = (json['category_name'] ??
+            json['categoryName'] ??
+            categoryNamesById?[parsedCatId] ??
+            'General')
+        .toString();
+
+    return CourseModel(
+      id: parsedId,
+      titles: <String, String>{'es': rawTitle},
+      descriptions: <String, String>{'es': rawDescription},
+      price: parsedPrice,
+      categoryId: parsedCatId,
+      categories: <String, String>{'es': catName},
+      instructor: (json['instructor'] ??
+              json['instructor_name'] ??
+              json['creator_name'] ??
+              'Academia Tech')
+          .toString(),
+      durationHours: int.tryParse(
+              '${json['duration_hours'] ?? json['durationHours'] ?? ''}') ??
+          (12 + (parsedId % 5) * 4),
+      rating: double.tryParse('${json['rating'] ?? ''}') ?? 4.8,
+      isEnrolled: json['isEnrolled'] == true || json['is_enrolled'] == true,
+    );
+  }
 
   String getTitle(String lang) => titles[lang] ?? titles['es'] ?? '';
 
@@ -58,6 +96,7 @@ class CourseModel {
           durationHours: 24,
           rating: 4.9,
           isEnrolled: true,
+          progress: 0.78,
         ),
         CourseModel(
           id: 2,

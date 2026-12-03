@@ -4,6 +4,8 @@ import '../config/app_theme.dart';
 import '../l10n/app_strings.dart';
 import '../models/course_model.dart';
 import '../providers/settings_provider.dart';
+import '../services/auth_service.dart';
+import '../services/course_service.dart';
 import 'payment_screen.dart';
 
 class CatalogScreen extends StatefulWidget {
@@ -25,6 +27,45 @@ class CatalogScreen extends StatefulWidget {
 class _CatalogScreenState extends State<CatalogScreen> {
   String _searchQuery = '';
   int? _selectedCategoryId;
+  bool _isLoadingCourses = false;
+  String _lastLoadedLang = 'es';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRealCourses();
+  }
+
+  Future<void> _loadRealCourses() async {
+    if (_isLoadingCourses) return;
+    setState(() => _isLoadingCourses = true);
+    final lang = context.read<SettingsProvider>().languageCode;
+    _lastLoadedLang = lang;
+
+    try {
+      final fetched = await CourseService.fetchCourses(lang: lang);
+      if (!mounted) return;
+      if (fetched.isNotEmpty) {
+        widget.courses
+          ..clear()
+          ..addAll(fetched);
+        widget.onCourseUpdated();
+      }
+    } catch (_) {
+      // Conserva los cursos en memoria si el servidor no responde
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingCourses = false);
+      }
+    }
+  }
+
+  Future<void> _syncLanguageIfNeeded(String lang) async {
+    if (lang == _lastLoadedLang) return;
+    _lastLoadedLang = lang;
+    await CourseService.applyLanguage(widget.courses, lang);
+    if (mounted) setState(() {});
+  }
 
   IconData _categoryIcon(int categoryId) {
     switch (categoryId) {
@@ -61,6 +102,30 @@ class _CatalogScreenState extends State<CatalogScreen> {
           course.instructor.toLowerCase().contains(q);
       return matchesCategory && matchesText;
     }).toList();
+  }
+
+  Future<void> _completeEnrollment(CourseModel course, String lang) async {
+    try {
+      await CourseService.enrollInCourse(course);
+      if (!mounted) return;
+      setState(() => course.isEnrolled = true);
+      widget.onCourseUpdated();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${AppStrings.get(lang, 'enrollConfirm')}: ${course.getTitle(lang)}',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
   }
 
   void _showCourseDetail(CourseModel course, String lang) {
@@ -147,16 +212,24 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     ? null
                     : () async {
                         Navigator.pop(ctx);
+
+                        if (AuthService.token != null && AuthService.userRole != 'student') {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        lang == 'en'
+            ? 'Only student accounts can enroll in courses.'
+            : lang == 'fr'
+                ? 'Seuls les comptes étudiants peuvent s’inscrire.'
+                : 'Solo las cuentas con rol alumno pueden inscribirse a cursos.',
+      ),
+      backgroundColor: Theme.of(context).colorScheme.error,
+    ),
+  );
+  return;
+}
                         if (course.price == 0) {
-                          setState(() => course.isEnrolled = true);
-                          widget.onCourseUpdated();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                '${AppStrings.get(lang, 'enrollConfirm')}: ${course.getTitle(lang)}',
-                              ),
-                            ),
-                          );
+                          await _completeEnrollment(course, lang);
                           return;
                         }
 
@@ -172,15 +245,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                         if (paid == true && mounted) {
                           final activeLang =
                               context.read<SettingsProvider>().languageCode;
-                          setState(() => course.isEnrolled = true);
-                          widget.onCourseUpdated();
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                '${AppStrings.get(activeLang, 'enrollConfirm')}: ${course.getTitle(activeLang)}',
-                              ),
-                            ),
-                          );
+                          await _completeEnrollment(course, activeLang);
                         }
                       },
                 icon: Icon(
@@ -204,6 +269,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<SettingsProvider>().languageCode;
+    _syncLanguageIfNeeded(lang);
     final colors = Theme.of(context).colorScheme;
     final categoryFilters = _buildCategoryFilters(lang);
     final results = _getFilteredCourses(lang);
@@ -214,6 +280,8 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
     return Column(
       children: [
+        if (_isLoadingCourses) const LinearProgressIndicator(minHeight: 3),
+
         // Banner de progreso general estilo Academia Tech
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -323,204 +391,217 @@ class _CatalogScreenState extends State<CatalogScreen> {
         Expanded(
           child: results.isEmpty
               ? Center(child: Text(AppStrings.get(lang, 'noResults')))
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                  itemCount: results.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: 14),
-                  itemBuilder: (_, index) {
-                    final course = results[index];
-                    return Card(
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () => _showCourseDetail(course, lang),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            // Cabecera visual con degradado e ícono grande
-                            Container(
-                              height: 76,
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 16),
-                              decoration: BoxDecoration(
-                                gradient:
-                                    AppTheme.categoryGradient(course.categoryId),
-                              ),
-                              child: Stack(
-                                alignment: Alignment.centerLeft,
-                                children: [
-                                  Positioned(
-                                    right: -8,
-                                    bottom: -10,
-                                    child: Icon(
-                                      _categoryIcon(course.categoryId),
-                                      size: 74,
-                                      color:
-                                          Colors.white.withValues(alpha: 0.14),
+              : RefreshIndicator(
+                  onRefresh: _loadRealCourses,
+                  child: ListView.separated(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                    itemCount: results.length,
+                    separatorBuilder: (_, __) => const SizedBox(height: 14),
+                    itemBuilder: (_, index) {
+                      final course = results[index];
+                      return Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: () => _showCourseDetail(course, lang),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                height: 76,
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 16),
+                                decoration: BoxDecoration(
+                                  gradient: AppTheme.categoryGradient(
+                                      course.categoryId),
+                                ),
+                                child: Stack(
+                                  alignment: Alignment.centerLeft,
+                                  children: [
+                                    Positioned(
+                                      right: -8,
+                                      bottom: -10,
+                                      child: Icon(
+                                        _categoryIcon(course.categoryId),
+                                        size: 74,
+                                        color: Colors.white
+                                            .withValues(alpha: 0.14),
+                                      ),
                                     ),
-                                  ),
-                                  Row(
-                                    children: [
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 10,
-                                          vertical: 5,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white
-                                              .withValues(alpha: 0.16),
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              _categoryIcon(course.categoryId),
-                                              size: 14,
-                                              color: const Color(0xFF38BDF8),
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              course.getCategory(lang),
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
+                                    Row(
+                                      children: [
+                                        Container(
+                                          padding:
+                                              const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.16),
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                _categoryIcon(
+                                                    course.categoryId),
+                                                size: 14,
+                                                color:
+                                                    const Color(0xFF38BDF8),
                                               ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const Spacer(),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 4,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.black
-                                              .withValues(alpha: 0.25),
-                                          borderRadius:
-                                              BorderRadius.circular(10),
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            const Icon(
-                                              Icons.star_rounded,
-                                              size: 16,
-                                              color: Colors.amber,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              course.rating.toStringAsFixed(1),
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.bold,
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                course.getCategory(lang),
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
                                               ),
-                                            ),
-                                          ],
+                                            ],
+                                          ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                                        const Spacer(),
+                                        Container(
+                                          padding:
+                                              const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 4,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black
+                                                .withValues(alpha: 0.25),
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.star_rounded,
+                                                size: 16,
+                                                color: Colors.amber,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                course.rating
+                                                    .toStringAsFixed(1),
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.bold,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-
-                            // Cuerpo de la tarjeta
-                            Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    course.getTitle(lang),
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.bold),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  Text(
-                                    '${course.instructor} • ${course.durationHours} ${AppStrings.get(lang, 'hours')}',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.copyWith(
-                                          color: colors.onSurfaceVariant,
-                                        ),
-                                  ),
-                                  const SizedBox(height: 14),
-                                  Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        course.price == 0
-                                            ? AppStrings.get(lang, 'free')
-                                            : '\$${course.price.toStringAsFixed(2)} MXN',
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium
-                                            ?.copyWith(
-                                              color: colors.primary,
-                                              fontWeight: FontWeight.bold,
-                                            ),
-                                      ),
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: course.isEnrolled
-                                              ? colors.secondaryContainer
-                                              : colors.primaryContainer,
-                                          borderRadius:
-                                              BorderRadius.circular(12),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              course.isEnrolled
-                                                  ? Icons.check_circle_rounded
-                                                  : Icons.arrow_forward_rounded,
-                                              size: 16,
-                                              color: course.isEnrolled
-                                                  ? colors.onSecondaryContainer
-                                                  : colors.onPrimaryContainer,
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              course.isEnrolled
-                                                  ? AppStrings.get(
-                                                      lang, 'enrolled')
-                                                  : AppStrings.get(
-                                                      lang, 'enroll'),
-                                              style: TextStyle(
-                                                fontSize: 12,
+                              Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      course.getTitle(lang),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                              fontWeight: FontWeight.bold),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      '${course.instructor} • ${course.durationHours} ${AppStrings.get(lang, 'hours')}',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          course.price == 0
+                                              ? AppStrings.get(lang, 'free')
+                                              : '\$${course.price.toStringAsFixed(2)} MXN',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(
+                                                color: colors.primary,
                                                 fontWeight: FontWeight.bold,
+                                              ),
+                                        ),
+                                        Container(
+                                          padding:
+                                              const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: course.isEnrolled
+                                                ? colors.secondaryContainer
+                                                : colors.primaryContainer,
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                course.isEnrolled
+                                                    ? Icons
+                                                        .check_circle_rounded
+                                                    : Icons
+                                                        .arrow_forward_rounded,
+                                                size: 16,
                                                 color: course.isEnrolled
                                                     ? colors
                                                         .onSecondaryContainer
-                                                    : colors.onPrimaryContainer,
+                                                    : colors
+                                                        .onPrimaryContainer,
                                               ),
-                                            ),
-                                          ],
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                course.isEnrolled
+                                                    ? AppStrings.get(
+                                                        lang, 'enrolled')
+                                                    : AppStrings.get(
+                                                        lang, 'enroll'),
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: course.isEnrolled
+                                                      ? colors
+                                                          .onSecondaryContainer
+                                                      : colors
+                                                          .onPrimaryContainer,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
         ),
       ],

@@ -4,40 +4,72 @@ import 'package:provider/provider.dart';
 import '../l10n/app_strings.dart';
 import '../models/course_model.dart';
 import '../providers/settings_provider.dart';
+import '../services/course_service.dart';
 
-class AnalyticsScreen extends StatelessWidget {
+class AnalyticsScreen extends StatefulWidget {
   final List<CourseModel> courses;
 
   const AnalyticsScreen({super.key, required this.courses});
 
+  @override
+  State<AnalyticsScreen> createState() => _AnalyticsScreenState();
+}
+
+class _AnalyticsScreenState extends State<AnalyticsScreen> {
   static const List<double> _weeklyHours = [2.5, 4.0, 3.0, 5.5, 4.5, 6.0, 2.0];
+  Map? _overviewData;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadServerOverview();
+  }
+
+  Future<void> _loadServerOverview() async {
+    final data = await CourseService.fetchAnalyticsOverview();
+    if (mounted && data != null) {
+      setState(() => _overviewData = data);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<SettingsProvider>().languageCode;
     final colors = Theme.of(context).colorScheme;
 
-    final enrolledCourses = courses.where((c) => c.isEnrolled).toList();
+    final enrolledCourses =
+        widget.courses.where((c) => c.isEnrolled).toList();
     final totalHours =
         enrolledCourses.fold<int>(0, (sum, c) => sum + c.durationHours);
     final totalInvested =
         enrolledCourses.fold<double>(0.0, (sum, c) => sum + c.price);
 
     final progressValues = enrolledCourses.asMap().entries.map((entry) {
-      final base = (0.78 - (entry.key * 0.18)).clamp(0.15, 0.95);
-      return base;
+      if (entry.value.progress > 0) return entry.value.progress;
+      return (0.35 - (entry.key * 0.08)).clamp(0.10, 0.95);
     }).toList();
 
-    final avgProgress = progressValues.isEmpty
-        ? 0
-        : ((progressValues.reduce((a, b) => a + b) / progressValues.length) *
-                100)
-            .round();
+    final serverAvg = double.tryParse(
+        '${_overviewData?['average_progress'] ?? _overviewData?['averageProgress'] ?? ''}');
+    final avgProgress = serverAvg != null
+        ? serverAvg.round()
+        : (progressValues.isEmpty
+            ? 0
+            : ((progressValues.reduce((a, b) => a + b) /
+                        progressValues.length) *
+                    100)
+                .round());
+
+    final serverEnrollments = _overviewData?['total_enrollments'] ??
+        _overviewData?['totalEnrollments'];
+    final enrolledLabel = serverEnrollments != null
+        ? '$enrolledCourses.length ($serverEnrollments global)'
+        : '${enrolledCourses.length} / ${widget.courses.length}';
 
     final days = AppStrings.get(lang, 'daysShort').split(',');
 
-    final Map<String, int> categoryCounts = {};
-    for (final c in courses) {
+    final categoryCounts = <String, int>{};
+    for (final c in widget.courses) {
       final name = c.getCategory(lang);
       categoryCounts[name] = (categoryCounts[name] ?? 0) + 1;
     }
@@ -53,40 +85,47 @@ class AnalyticsScreen extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         // 1. Tarjetas de métricas KPI
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-          childAspectRatio: 1.55,
-          children: [
-            _KpiCard(
-              icon: Icons.school_outlined,
-              label: AppStrings.get(lang, 'kpiEnrolled'),
-              value: '${enrolledCourses.length} / ${courses.length}',
-              accentColor: colors.primary,
-            ),
-            _KpiCard(
-              icon: Icons.schedule_outlined,
-              label: AppStrings.get(lang, 'kpiHours'),
-              value: '$totalHours ${AppStrings.get(lang, 'hours')}',
-              accentColor: colors.tertiary,
-            ),
-            _KpiCard(
-              icon: Icons.trending_up_rounded,
-              label: AppStrings.get(lang, 'kpiProgress'),
-              value: '$avgProgress%',
-              accentColor: colors.secondary,
-            ),
-            _KpiCard(
-              icon: Icons.payments_outlined,
-              label: AppStrings.get(lang, 'kpiInvested'),
-              value: '\$${totalInvested.toStringAsFixed(0)} MXN',
-              accentColor: colors.primary,
-            ),
-          ],
-        ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final isWide = constraints.maxWidth >= 700;
+              return GridView.count(
+                crossAxisCount: isWide ? 4 : 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 12,
+                crossAxisSpacing: 12,
+                childAspectRatio: isWide ? 1.85 : 1.55,
+                children: [
+                  _KpiCard(
+                    icon: Icons.school_outlined,
+                    label: AppStrings.get(lang, 'kpiEnrolled'),
+                    value: serverEnrollments != null
+                        ? '${enrolledCourses.length} / ${widget.courses.length}'
+                        : enrolledLabel,
+                    accentColor: colors.primary,
+                  ),
+                  _KpiCard(
+                    icon: Icons.schedule_outlined,
+                    label: AppStrings.get(lang, 'kpiHours'),
+                    value: '$totalHours ${AppStrings.get(lang, 'hours')}',
+                    accentColor: colors.tertiary,
+                  ),
+                  _KpiCard(
+                    icon: Icons.trending_up_rounded,
+                    label: AppStrings.get(lang, 'kpiProgress'),
+                    value: '$avgProgress%',
+                    accentColor: colors.secondary,
+                  ),
+                  _KpiCard(
+                    icon: Icons.payments_outlined,
+                    label: AppStrings.get(lang, 'kpiInvested'),
+                    value: '\$${totalInvested.toStringAsFixed(0)} MXN',
+                    accentColor: colors.primary,
+                  ),
+                ],
+              );
+            },
+          ),
         const SizedBox(height: 16),
 
         // 2. Gráfica de barras: Horas de estudio semanales
@@ -257,8 +296,9 @@ class AnalyticsScreen extends StatelessWidget {
                                 Expanded(
                                   child: Text(
                                     '$catName ($count)',
-                                    style:
-                                        Theme.of(context).textTheme.bodyMedium,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium,
                                   ),
                                 ),
                               ],
@@ -309,7 +349,8 @@ class AnalyticsScreen extends StatelessWidget {
                                   course.getTitle(lang),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodyMedium,
+                                  style:
+                                      Theme.of(context).textTheme.bodyMedium,
                                 ),
                               ),
                               const SizedBox(width: 8),
