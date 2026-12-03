@@ -1,0 +1,11 @@
+'use strict';
+const express = require('express');
+const authenticate = require('../middleware/authenticate');
+const requireRole = require('../middleware/requireRole');
+const controller = require('../controllers/payment.controller');
+const router = express.Router();
+router.use(authenticate, requireRole('student', 'admin'));
+router.post('/checkout', controller.createCheckout);
+router.post('/paypal/capture', controller.capturePayPal);
+router.get('/me', controller.myPayments);
+module.exports = router;
