@@ -10,9 +10,9 @@ const doc = {
         title: 'Plataforma de Cursos API REST',
         description:
             'API REST multilingüe para la plataforma global de cursos. ' +
-            'Incluye autenticación, gestión de usuarios, catálogo, ' +
-            'inscripciones, progreso académico y analíticas administrativas.',
-        version: '2.2.0'
+            'Incluye autenticación JWT, gestión de usuarios, catálogo, traducciones, ' +
+            'inscripciones, analíticas, pagos (Stripe/PayPal) y certificados verificables con QR y blockchain.',
+        version: '2.3.0'
     },
 
     servers: [
@@ -23,42 +23,17 @@ const doc = {
     ],
 
     tags: [
-        {
-            name: 'Health',
-            description: 'Estado y disponibilidad de la API'
-        },
-        {
-            name: 'Autenticación',
-            description: 'Registro, inicio de sesión y gestión de credenciales'
-        },
-        {
-            name: 'Usuarios',
-            description: 'Perfiles y administración de usuarios'
-        },
-        {
-            name: 'Categorías',
-            description: 'Gestión y consulta de categorías'
-        },
-        {
-            name: 'Cursos',
-            description: 'Catálogo y administración de cursos'
-        },
-        {
-            name: 'Inscripciones',
-            description: 'Inscripciones, cancelaciones y progreso académico'
-        },
-        {
-            name: 'Analíticas',
-            description: 'Indicadores y estadísticas administrativas'
-        },
-        {
-            name: 'Traducciones',
-            description: 'Consulta y administración de contenidos en español, inglés y francés'
-        },
-        {
-            name: 'Notificaciones',
-            description: 'Envío de notificaciones por correo electrónico'
-        }
+        { name: 'Health', description: 'Estado y disponibilidad de la API' },
+        { name: 'Autenticación', description: 'Registro, inicio de sesión y gestión de credenciales' },
+        { name: 'Usuarios', description: 'Perfiles y administración de usuarios' },
+        { name: 'Categorías', description: 'Gestión y consulta de categorías' },
+        { name: 'Cursos', description: 'Catálogo y administración de cursos' },
+        { name: 'Inscripciones', description: 'Inscripciones, cancelaciones y progreso académico' },
+        { name: 'Analíticas', description: 'Indicadores y estadísticas administrativas' },
+        { name: 'Traducciones', description: 'Consulta y administración de contenidos en español, inglés y francés' },
+        { name: 'Pagos', description: 'Checkout, captura y webhooks de Stripe y PayPal Sandbox' },
+        { name: 'Certificados', description: 'Emisión de PDF con QR, descarga y verificación criptográfica/blockchain' },
+        { name: 'Notificaciones', description: 'Envío de notificaciones por correo electrónico' }
     ],
 
     components: {
@@ -74,8 +49,6 @@ const doc = {
 };
 
 const outputFile = './swagger-output.json';
-
-// app.js es el punto de entrada que registra los routers.
 const endpointsFiles = ['./src/app.js'];
 
 swaggerAutogen(outputFile, endpointsFiles, doc).then(() => {
