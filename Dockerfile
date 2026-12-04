@@ -8,8 +8,9 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 
-# Copiar el código de la aplicación
+# Copiar el código de la aplicación y preparar carpeta persistente de certificados
 COPY --chown=node:node . .
+RUN mkdir -p /app/storage/certificates && chown -R node:node /app/storage
 
 # Ejecutar el backend sin privilegios de root
 USER node
