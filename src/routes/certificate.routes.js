@@ -1,0 +1,10 @@
+'use strict';
+const express = require('express');
+const authenticate = require('../middleware/authenticate');
+const requireRole = require('../middleware/requireRole');
+const controller = require('../controllers/certificate.controller');
+const router = express.Router();
+router.get('/verify/:code', controller.verify);
+router.post('/enrollment/:enrollmentId/issue', authenticate, requireRole('student', 'admin'), controller.issue);
+router.get('/:code/pdf', authenticate, controller.download);
+module.exports = router;

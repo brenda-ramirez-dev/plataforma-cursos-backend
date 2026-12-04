@@ -1,0 +1,4 @@
+Dependencias nuevas (ejecutar en la carpeta del backend base):
+npm install stripe pdfkit qrcode ethers
+
+No reemplazar package.json completo. El proyecto base ya tiene Express, Sequelize, pg, jsonwebtoken y dotenv.

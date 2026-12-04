@@ -147,3 +147,5 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+storage/certificates/
+CREDENCIALES_DEMO.txt
