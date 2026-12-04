@@ -1,123 +1,88 @@
-# Plataforma Global de Cursos — Backend
+# Plataforma Global de Cursos — Backend & Evaluación en 1 Paso
 
-API REST desarrollada con Node.js 22+, Express 5 y PostgreSQL.
-Utiliza pg para consultas SQL y Sequelize para operaciones mediante modelos.
+API REST modular desarrollada con **Node.js 22+**, **Express 5**, **PostgreSQL 16**, **Sequelize** y **Docker Compose**.
 
-## 1. Requisitos
+---
 
-- Node.js 22 o superior.
-- PostgreSQL para ejecución local.
-- Docker Engine y Docker Compose para ejecución con contenedores.
-- Git.
+## 1. Arranque rápido para evaluación (1 solo paso)
 
-## 2. Ejecución con Docker
+Diseñado para ejecutarse en cualquier equipo **sin depender de una base de datos previa ni compartir contraseñas en el repositorio**:
 
-1. Clonar el repositorio.
-2. Crear la configuración local: cp .env.example .env
-3. Editar .env y configurar POSTGRES_PASSWORD, JWT_SECRET,
-   ADMIN_EMAIL y ADMIN_PASSWORD.
-4. Generar secretos con openssl rand -hex 24 y openssl rand -hex 48.
-5. Construir e iniciar los servicios: docker compose up --build -d
-6. Revisar los contenedores: docker compose ps
-7. Crear el administrador:
-   docker compose exec api node scripts/create-admin.js
+- **Linux / macOS:**
+~~~bash
+./iniciar.sh
+~~~
+- **Windows:** ejecuta con doble clic o desde CMD/PowerShell:
+~~~bat
+iniciar.bat
+~~~
 
-Direcciones:
-- API: http://localhost:3000
-- Salud: http://localhost:3000/health
-- Swagger: http://localhost:3000/api-docs
+### Qué resuelve automáticamente este arranque
+1. **Aislamiento total de BD:** levanta su propio contenedor `postgres:16-alpine`, sin interferir con ninguna instalación ni contraseña local de PostgreSQL.
+2. **Credenciales seguras al vuelo:** si no existe `.env`, genera contraseñas y un `JWT_SECRET` aleatorios localmente y guarda el resumen en `CREDENCIALES_DEMO.txt` (archivo ignorado por Git).
+3. **Base poblada lista para interactuar:** ejecuta `schema.sql`, `seed.sql`, la migración `004_payments_certificates.sql` y el sembrador idempotente `scripts/seed-demo.js`, cargando:
+   - **4 cuentas verificadas** con contraseñas en Argon2 (1 Administrador, 1 Instructor y 2 Estudiantes).
+   - **Catálogo completo** con cursos de pago y 1 curso gratuito.
+   - **Traducciones reales** en inglés (`en`) y francés (`fr`) además del español base.
+   - **Inscripciones en distintos estados** (en progreso, pendiente de pago y completadas al 100%) e **historial de pagos** para probar analíticas, pagos y certificados.
 
-No publicar ni compartir el archivo .env.
+### Direcciones locales una vez iniciado
+- **Documentación interactiva (Swagger UI):** `http://localhost:3000/api-docs`
+- **API Base:** `http://localhost:3000/api/v1`
+- **Estado del servidor:** `http://localhost:3000/health`
 
-## 3. Base de datos
+### Comandos útiles de Docker
+- Ver contenedores activos: `docker compose ps`
+- Detener sin borrar datos: `docker compose down`
+- Reiniciar base de datos desde cero: `docker compose down -v && ./iniciar.sh`
 
-Al crear un volumen PostgreSQL vacío, Docker ejecuta:
-- database/schema.sql: crea las tablas e índices.
-- database/seed.sql: inserta categorías y cursos de ejemplo.
+---
 
-Estos scripts solo se ejecutan al inicializar un volumen vacío.
-Las migraciones de database/migrations/ se conservan para
-instalaciones existentes. No ejecutar las migraciones después
-de schema.sql en una base nueva.
+## 2. Módulos y endpoints principales
 
-Para detener Docker sin borrar los datos: docker compose down
+Autenticación mediante `Authorization: Bearer <TOKEN>` (obtenido en `POST /api/v1/auth/login` con cualquiera de las cuentas de `CREDENCIALES_DEMO.txt`).
 
-No utilizar docker compose down -v salvo que se quiera eliminar
-el volumen y todos sus datos.
+- **Autenticación y Usuarios:** registro, verificación de correo, login JWT y perfil (`/api/v1/auth/*`, `/api/v1/users/*`).
+- **Categorías y Cursos:** catálogo, búsqueda y administración (`/api/v1/categories`, `/api/v1/courses`).
+- **Traducciones multilingües:** consulta pública `GET /api/v1/courses/:id/translation?lang=es|en|fr` con respaldo automático al español.
+- **Inscripciones y Progreso:** alta en cursos gratuitos/de pago, avance porcentual y finalización (`/api/v1/enrollments`).
+- **Analíticas administrativas:** indicadores generales y tendencias (`/api/v1/analytics`).
+- **Pagos (Stripe Test Mode y PayPal Sandbox):** checkout, captura de orden, historial y webhooks firmados (`/api/v1/payments/*`).
+- **Certificados verificables:** generación de PDF con código QR, huella SHA-256 y verificación criptográfica/blockchain (`/api/v1/certificates/*`).
 
-## 4. Ejecución local sin Docker
+> Para configurar credenciales reales de Stripe Test Mode, PayPal Sandbox y red de pruebas EVM (testnet), consulta `docs/INTEGRACION_PAGOS_CERTIFICADOS.md` y valida tu `.env` con `node scripts/check-config.js --payments --blockchain`.
 
-Requisitos: Node.js 22+, PostgreSQL y una base de datos vacía.
+---
 
-1. Instalar dependencias: npm ci
-2. Crear .env desde .env.example y configurar DATABASE_URL,
-   JWT_SECRET y las credenciales del administrador.
-3. Inicializar una base nueva:
-   export DATABASE_URL="$(node -r dotenv/config -e 'process.stdout.write(process.env.DATABASE_URL || "")')"
-   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema.sql
-   psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/seed.sql
-4. Crear el administrador: node scripts/create-admin.js
-5. Iniciar el servidor: npm run dev
-6. Ejecutar pruebas: npm test
+## 3. Ejecución local sin Docker (desarrollo)
 
-No ejecutar schema.sql sobre una base de datos existente.
+Requisitos: **Node.js 22+**, **PostgreSQL 16+** y una base de datos vacía.
 
-## 5. Variables de entorno
+1. Instalar dependencias:
+~~~bash
+npm ci
+~~~
+2. Copiar `.env.example` a `.env` y configurar `DATABASE_URL`, `JWT_SECRET`, `ADMIN_EMAIL` y `ADMIN_PASSWORD` (mínimo 12 caracteres).
+3. Aplicar esquema, datos base y migración de pagos/certificados:
+~~~bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/seed.sql
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/migrations/004_payments_certificates.sql
+~~~
+4. Cargar cuentas y datos demo:
+~~~bash
+node scripts/seed-demo.js
+~~~
+5. Iniciar servidor y correr pruebas automatizadas:
+~~~bash
+npm run dev
+npm test
+~~~
 
-Consulta .env.example para conocer todas las variables.
+---
 
-- DATABASE_URL: conexión PostgreSQL local.
-- POSTGRES_DB: nombre de la base utilizada por Docker.
-- POSTGRES_USER: usuario PostgreSQL de Docker.
-- POSTGRES_PASSWORD: contraseña PostgreSQL de Docker.
-- JWT_SECRET: secreto utilizado para firmar y verificar JWT.
-- JWT_EXPIRES_IN: duración del token.
-- PORT: puerto de la API, por defecto 3000.
-- ADMIN_NAME, ADMIN_EMAIL y ADMIN_PASSWORD: administrador inicial.
-- SMTP_* y EMAIL_FROM: configuración del correo.
-- SUPABASE_GRAPHQL_URL y SUPABASE_API_KEY: integración Supabase.
+## 4. Seguridad
 
-En Docker, la API se conecta al servicio PostgreSQL llamado db.
-En ejecución local, DATABASE_URL debe apuntar a PostgreSQL local.
-
-## 6. API y módulos
-
-- Estado: GET /health
-- Documentación: /api-docs
-- Prefijo de API: /api/v1
-- Autenticación: JWT mediante Authorization: Bearer TOKEN.
-
-Módulos:
-- Autenticación y usuarios.
-- Categorías.
-- Cursos y búsquedas.
-- Traducciones.
-- Inscripciones y progreso.
-- Analíticas administrativas.
-
-## 7. Traducciones
-
-El contenido original se almacena en español en courses.
-Las traducciones al inglés (en) y francés (fr) se almacenan
-en course_translations.
-
-Consulta pública:
-GET /api/v1/courses/:id/translation?lang=es|en|fr
-
-Cuando no existe una traducción, se utiliza el contenido original
-en español. La administración requiere autenticación y permisos
-de administrador o del instructor propietario.
-
-## 8. Pruebas
-
-Ejecutar la suite automatizada mediante npm test.
-Las pruebas de integración requieren PostgreSQL accesible
-y credenciales de administrador configuradas.
-
-## 9. Seguridad
-
-- .env está excluido de Git.
-- No publicar contraseñas, tokens ni claves.
-- Cambiar los valores de ejemplo antes de ejecutar el proyecto.
-- Los datos de seed.sql son datos de demostración.
-- Realizar respaldos antes de operaciones destructivas.
+- `.env`, `CREDENCIALES_DEMO.txt` y `storage/certificates/` están excluidos en `.gitignore`.
+- No se almacenan contraseñas reales, llaves privadas ni tokens en el repositorio.
+- Todas las contraseñas de usuarios se almacenan hasheadas con **Argon2** y la API utiliza `helmet`, `cors` y `express-rate-limit`.
