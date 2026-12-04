@@ -2,8 +2,8 @@
   "openapi": "3.0.0",
   "info": {
     "title": "Plataforma de Cursos API REST",
-    "description": "API REST multilingüe para la plataforma global de cursos. Incluye autenticación, gestión de usuarios, catálogo, inscripciones, progreso académico y analíticas administrativas.",
-    "version": "2.2.0"
+    "description": "API REST multilingüe para la plataforma global de cursos. Incluye autenticación JWT, gestión de usuarios, catálogo, traducciones, inscripciones, analíticas, pagos (Stripe/PayPal) y certificados verificables con QR y blockchain.",
+    "version": "2.3.0"
   },
   "servers": [
     {
@@ -45,11 +45,77 @@
       "description": "Consulta y administración de contenidos en español, inglés y francés"
     },
     {
+      "name": "Pagos",
+      "description": "Checkout, captura y webhooks de Stripe y PayPal Sandbox"
+    },
+    {
+      "name": "Certificados",
+      "description": "Emisión de PDF con QR, descarga y verificación criptográfica/blockchain"
+    },
+    {
       "name": "Notificaciones",
       "description": "Envío de notificaciones por correo electrónico"
     }
   ],
   "paths": {
+    "/api/v1/payments/webhook/stripe": {
+      "post": {
+        "tags": [
+          "Pagos"
+        ],
+        "description": "Webhook firmado de Stripe (cuerpo raw)",
+        "parameters": [
+          {
+            "name": "stripe-signature",
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          }
+        }
+      }
+    },
+    "/api/v1/payments/webhook/paypal": {
+      "post": {
+        "tags": [
+          "Pagos"
+        ],
+        "description": "Webhook verificado de PayPal Sandbox",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "resource": {
+                    "example": "any"
+                  },
+                  "req": {
+                    "example": "any"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "description": "",
@@ -521,6 +587,9 @@
                   "description": {
                     "example": "any"
                   },
+                  "content": {
+                    "example": "any"
+                  },
                   "price": {
                     "example": "any"
                   },
@@ -641,6 +710,9 @@
                     "example": "any"
                   },
                   "description": {
+                    "example": "any"
+                  },
+                  "content": {
                     "example": "any"
                   },
                   "price": {
@@ -1120,6 +1192,179 @@
             "bearerAuth": []
           }
         ]
+      }
+    },
+    "/api/v1/payments/checkout": {
+      "post": {
+        "tags": [
+          "Pagos"
+        ],
+        "description": "",
+        "responses": {
+          "201": {
+            "description": "Created"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "courseId": {
+                    "example": "any"
+                  },
+                  "provider": {
+                    "example": "any"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/payments/paypal/capture": {
+      "post": {
+        "tags": [
+          "Pagos"
+        ],
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/payments/me": {
+      "get": {
+        "tags": [
+          "Pagos"
+        ],
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "401": {
+            "description": "Unauthorized"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/certificates/verify/{code}": {
+      "get": {
+        "tags": [
+          "Certificados"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/certificates/enrollment/{enrollmentId}/issue": {
+      "post": {
+        "tags": [
+          "Certificados"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "enrollmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "201": {
+            "description": "Created"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/certificates/{code}/pdf": {
+      "get": {
+        "tags": [
+          "Certificados"
+        ],
+        "description": "",
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
       }
     }
   },

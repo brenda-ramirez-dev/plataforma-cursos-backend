@@ -15,6 +15,9 @@ const courseRoutes = require('./routes/course.routes');
 const courseTranslationRoutes = require('./routes/courseTranslation.routes');
 const enrollmentRoutes = require('./routes/enrollment.routes');
 const analyticsRoutes = require('./routes/analytics.routes');
+const paymentRoutes = require('./routes/payment.routes');
+const certificateRoutes = require('./routes/certificate.routes');
+const paymentController = require('./controllers/payment.controller');
 
 const app = express();
 
@@ -22,6 +25,29 @@ app.disable('x-powered-by');
 
 app.use(helmet());
 app.use(cors());
+
+// Webhooks antes de express.json() global:
+// Stripe requiere cuerpo crudo (raw) para validar su firma criptográfica.
+app.post(
+  '/api/v1/payments/webhook/stripe',
+  express.raw({ type: 'application/json' }),
+  (req, res) => {
+    /* #swagger.tags = ['Pagos'] */
+    /* #swagger.description = 'Webhook firmado de Stripe (cuerpo raw)' */
+    return paymentController.stripeWebhook(req, res);
+  }
+);
+
+app.post(
+  '/api/v1/payments/webhook/paypal',
+  express.json({ limit: '256kb' }),
+  (req, res) => {
+    /* #swagger.tags = ['Pagos'] */
+    /* #swagger.description = 'Webhook verificado de PayPal Sandbox' */
+    return paymentController.paypalWebhook(req, res);
+  }
+);
+
 app.use(express.json({ limit: '10kb' }));
 
 const apiLimiter = rateLimit({
@@ -69,20 +95,35 @@ app.use('/api/v1/categories', categoryRoutes);
 app.use('/api/v1/courses', courseRoutes);
 app.use('/api/v1/courses', courseTranslationRoutes);
 app.use(
-    '/api/v1/enrollments',
-    enrollmentRoutes
-    /*
-    #swagger.tags = ['Inscripciones']
-    #swagger.security = [{ "bearerAuth": [] }]
-    */
+  '/api/v1/enrollments',
+  enrollmentRoutes
+  /*
+  #swagger.tags = ['Inscripciones']
+  #swagger.security = [{ "bearerAuth": [] }]
+  */
 );
 app.use(
-    '/api/v1/analytics',
-    analyticsRoutes
-    /*
-    #swagger.tags = ['Analíticas']
-    #swagger.security = [{ "bearerAuth": [] }]
-    */
+  '/api/v1/analytics',
+  analyticsRoutes
+  /*
+  #swagger.tags = ['Analíticas']
+  #swagger.security = [{ "bearerAuth": [] }]
+  */
+);
+app.use(
+  '/api/v1/payments',
+  paymentRoutes
+  /*
+  #swagger.tags = ['Pagos']
+  #swagger.security = [{ "bearerAuth": [] }]
+  */
+);
+app.use(
+  '/api/v1/certificates',
+  certificateRoutes
+  /*
+  #swagger.tags = ['Certificados']
+  */
 );
 
 app.use((req, res) => {
@@ -112,11 +153,11 @@ app.use((error, req, res, next) => {
   return res.status(status).json({
     success: false,
     error: {
-      code: status >= 500 ? 'SERVER_ERROR' : 'INVALID_REQUEST',
+      code: status >= 500 ? 'SERVER_ERROR' : (error.code || 'INVALID_REQUEST'),
       message:
         status >= 500
           ? 'Ocurrió un error interno del servidor.'
-          : 'La solicitud no es válida.',
+          : (error.code ? error.message : 'La solicitud no es válida.'),
     },
   });
 });
