@@ -1,5 +1,4 @@
 class ApiConfig {
-  // En Chrome o escritorio usa localhost; en emulador Android cambia a 10.0.2.2
   static const String serverUrl = 'http://localhost:3000';
   static const String baseUrl = '$serverUrl/api/v1';
 
@@ -35,4 +34,18 @@ class ApiConfig {
   static const String analyticsTopCourses = '$baseUrl/analytics/top-courses';
   static const String analyticsTrends =
       '$baseUrl/analytics/enrollment-trends';
+
+  // Pagos (Stripe / PayPal)
+  static const String paymentsCheckout = '$baseUrl/payments/checkout';
+  static const String paymentsPaypalCapture =
+      '$baseUrl/payments/paypal/capture';
+  static const String myPayments = '$baseUrl/payments/me';
+
+  // Certificados Blockchain y QR
+  static String issueCertificate(int enrollmentId) =>
+      '$baseUrl/certificates/enrollment/$enrollmentId/issue';
+  static String certificatePdf(String code) =>
+      '$baseUrl/certificates/$code/pdf';
+  static String verifyCertificate(String code) =>
+      '$baseUrl/certificates/verify/$code';
 }

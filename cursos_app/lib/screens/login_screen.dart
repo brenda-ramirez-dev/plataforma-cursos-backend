@@ -14,6 +14,11 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  static const String _demoStudentPass =
+      String.fromEnvironment('DEMO_STUDENT_PASS');
+  static const String _demoAdminPass =
+      String.fromEnvironment('DEMO_ADMIN_PASS');
+
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -29,12 +34,16 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _fillStudentDemo() {
     _emailController.text = 'alumno@cursoscloud.com';
-    _passwordController.text = 'AlumnoCursos2026!';
+    if (_demoStudentPass.isNotEmpty) {
+      _passwordController.text = _demoStudentPass;
+    }
   }
 
   void _fillAdminDemo() {
     _emailController.text = 'admin@cursoscloud.com';
-    _passwordController.text = 'AdminCursos2026!';
+    if (_demoAdminPass.isNotEmpty) {
+      _passwordController.text = _demoAdminPass;
+    }
   }
 
   Future<void> _handleLogin() async {
@@ -44,9 +53,8 @@ class _LoginScreenState extends State<LoginScreen> {
     final typedEmail = _emailController.text.trim();
 
     try {
-      final data = typedEmail == 'alumno@cursoscloud.com'
-          ? await AuthService.loginOrCreateDemoStudent()
-          : await AuthService.login(typedEmail, _passwordController.text);
+      final data =
+          await AuthService.login(typedEmail, _passwordController.text);
 
       if (!mounted) return;
       final userMap = data['user'] as Map?;
@@ -233,11 +241,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                 TextButton.icon(
                                   onPressed: _fillStudentDemo,
                                   icon: Icon(
-                                    Icons.auto_awesome,
+                                    Icons.school_outlined,
                                     size: 16,
                                     color: colors.primary,
                                   ),
-                                  label: Text(AppStrings.get(lang, 'fillDemo')),
+                                  label: Text(
+                                      AppStrings.get(lang, 'demoStudent')),
                                 ),
                                 TextButton.icon(
                                   onPressed: _fillAdminDemo,
@@ -246,7 +255,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                     size: 16,
                                     color: colors.secondary,
                                   ),
-                                  label: const Text('Demo Admin'),
+                                  label:
+                                      Text(AppStrings.get(lang, 'demoAdmin')),
                                 ),
                               ],
                             ),

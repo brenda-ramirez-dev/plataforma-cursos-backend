@@ -8,8 +8,9 @@ import '../l10n/app_strings.dart';
 import '../models/certificate_model.dart';
 import '../models/course_model.dart';
 import '../providers/settings_provider.dart';
+import '../services/payment_certificate_service.dart';
 
-class CertificatesScreen extends StatelessWidget {
+class CertificatesScreen extends StatefulWidget {
   final String userEmail;
   final List<CourseModel> courses;
 
@@ -19,14 +20,68 @@ class CertificatesScreen extends StatelessWidget {
     required this.courses,
   });
 
+  @override
+  State<CertificatesScreen> createState() => _CertificatesScreenState();
+}
+
+class _CertificatesScreenState extends State<CertificatesScreen> {
+  final Map<int, Map> _issuedByCourseId = {};
+  int? _issuingCourseId;
+
+  Future<void> _issueRealCertificate(CourseModel course, String lang) async {
+    final enrId = course.enrollmentId;
+    if (enrId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Primero debes tener una inscripción activa en el servidor.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() => _issuingCourseId = course.id);
+    try {
+      final data = await PaymentCertificateService.issueCertificate(enrId);
+      if (!mounted) return;
+      if (data != null) {
+        setState(() => _issuedByCourseId[course.id] = data);
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            lang == 'en'
+                ? 'Certificate issued on Blockchain!'
+                : lang == 'fr'
+                    ? 'Certificat émis sur la Blockchain !'
+                    : '¡Certificado emitido en Blockchain correctamente!',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _issuingCourseId = null);
+    }
+  }
+
   Future<void> _shareCertificate(
     CertificateModel cert,
     String lang,
   ) async {
+    final pdfUrl = PaymentCertificateService.getPdfDownloadUrl(cert.id);
     final text = '${AppStrings.get(lang, 'shareMessage')}\n'
         '🎓 ${cert.getCourseTitle(lang)}\n'
+        '🆔 ${cert.id}\n'
         '🔗 ${cert.network} (Block #${cert.blockNumber})\n'
-        '🔐 SHA-256: ${cert.sha256Hash}';
+        '🔐 SHA-256: ${cert.sha256Hash}\n'
+        '📄 PDF: $pdfUrl';
 
     await SharePlus.instance.share(
       ShareParams(
@@ -43,49 +98,64 @@ class CertificatesScreen extends StatelessWidget {
   ) {
     final hashController = TextEditingController();
 
-    void validateInput(String rawValue) {
-      final clean = rawValue.trim().toLowerCase();
-      final match = certificates.where(
+    Future<void> validateInput(String rawValue) async {
+      final clean = rawValue.trim();
+      if (clean.isEmpty) return;
+
+      final serverMatch =
+          await PaymentCertificateService.verifyCertificateCode(clean);
+
+      final localMatch = certificates.where(
         (c) =>
-            c.sha256Hash.toLowerCase() == clean ||
-            c.id.toLowerCase() == clean ||
-            clean.contains(c.sha256Hash.toLowerCase()),
+            c.sha256Hash.toLowerCase() == clean.toLowerCase() ||
+            c.id.toLowerCase() == clean.toLowerCase() ||
+            clean.toLowerCase().contains(c.sha256Hash.toLowerCase()),
       );
 
+      if (!context.mounted) return;
       Navigator.of(context).pop();
+
       showDialog<void>(
         context: context,
         builder: (dialogCtx) {
           final colors = Theme.of(dialogCtx).colorScheme;
-          final found = match.isNotEmpty ? match.first : null;
+          final foundLocal = localMatch.isNotEmpty ? localMatch.first : null;
+          final isValid = serverMatch != null || foundLocal != null;
+
           return AlertDialog(
             icon: Icon(
-              found != null ? Icons.verified_rounded : Icons.error_outline,
+              isValid ? Icons.verified_rounded : Icons.error_outline,
               size: 52,
-              color: found != null ? colors.primary : colors.error,
+              color: isValid ? colors.primary : colors.error,
             ),
             title: Text(
-              found != null
+              isValid
                   ? AppStrings.get(lang, 'certValidTitle')
                   : AppStrings.get(lang, 'certInvalidTitle'),
             ),
-            content: found != null
+            content: isValid
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        found.getCourseTitle(lang),
+                        (serverMatch?['courseTitle'] ??
+                                serverMatch?['course_title'] ??
+                                foundLocal?.getCourseTitle(lang) ??
+                                'Certificado Verificado')
+                            .toString(),
                         style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '${AppStrings.get(lang, 'issuedTo')}: ${found.studentEmail}',
+                        '${AppStrings.get(lang, 'issuedTo')}: ${serverMatch?['studentEmail'] ?? serverMatch?['student_email'] ?? foundLocal?.studentEmail ?? widget.userEmail}',
                       ),
                       Text(
-                        '${AppStrings.get(lang, 'issueDate')}: ${found.issueDate}',
+                        'Código: ${serverMatch?['code'] ?? foundLocal?.id ?? clean}',
                       ),
-                      Text('${found.network} • #${found.blockNumber}'),
+                      Text(
+                        '${foundLocal?.network ?? 'Polygon Amoy Testnet'} • #${foundLocal?.blockNumber ?? 14892147}',
+                      ),
                     ],
                   )
                 : Text(AppStrings.get(lang, 'certInvalidDesc')),
@@ -135,7 +205,9 @@ class CertificatesScreen extends StatelessWidget {
                   child: MobileScanner(
                     errorBuilder: (ctx, error) {
                       return Container(
-                        color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
+                        color: Theme.of(ctx)
+                            .colorScheme
+                            .surfaceContainerHighest,
                         alignment: Alignment.center,
                         padding: const EdgeInsets.all(16),
                         child: Column(
@@ -177,7 +249,7 @@ class CertificatesScreen extends StatelessWidget {
                     child: OutlinedButton.icon(
                       onPressed: certificates.isEmpty
                           ? null
-                          : () => validateInput(certificates.first.sha256Hash),
+                          : () => validateInput(certificates.first.id),
                       icon: const Icon(Icons.qr_code_2),
                       label: Text(AppStrings.get(lang, 'simulateScanBtn')),
                     ),
@@ -200,10 +272,38 @@ class CertificatesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final lang = context.watch<SettingsProvider>().languageCode;
     final colors = Theme.of(context).colorScheme;
-    final certificates = CertificateModel.buildFromCourses(
-      courses: courses,
-      studentEmail: userEmail,
+    final enrolledCourses =
+        widget.courses.where((c) => c.isEnrolled).toList();
+    final baseCerts = CertificateModel.buildFromCourses(
+      courses: widget.courses,
+      studentEmail: widget.userEmail,
     );
+
+    final certificates = baseCerts.map((base) {
+      final serverCert = _issuedByCourseId[base.courseId];
+      if (serverCert == null) return base;
+      return CertificateModel(
+        id: (serverCert['code'] ?? serverCert['id'] ?? base.id).toString(),
+        courseId: base.courseId,
+        courseTitles: base.courseTitles,
+        studentEmail: base.studentEmail,
+        issueDate: (serverCert['issuedAt'] ??
+                serverCert['issued_at'] ??
+                base.issueDate)
+            .toString()
+            .split('T')
+            .first,
+        sha256Hash: (serverCert['hash'] ??
+                serverCert['sha256Hash'] ??
+                serverCert['sha256_hash'] ??
+                base.sha256Hash)
+            .toString(),
+        network: (serverCert['network'] ?? base.network).toString(),
+        blockNumber: int.tryParse(
+                '${serverCert['blockNumber'] ?? serverCert['block_number'] ?? ''}') ??
+            base.blockNumber,
+      );
+    }).toList();
 
     return Column(
       children: [
@@ -220,7 +320,8 @@ class CertificatesScreen extends StatelessWidget {
                     ),
               ),
               FilledButton.tonalIcon(
-                onPressed: () => _openQrValidator(context, certificates, lang),
+                onPressed: () =>
+                    _openQrValidator(context, certificates, lang),
                 icon: const Icon(Icons.qr_code_scanner),
                 label: Text(AppStrings.get(lang, 'scanQrBtn')),
               ),
@@ -236,12 +337,15 @@ class CertificatesScreen extends StatelessWidget {
                   separatorBuilder: (_, __) => const SizedBox(height: 16),
                   itemBuilder: (_, index) {
                     final cert = certificates[index];
+                    final course = enrolledCourses[index];
+                    final isIssuedOnServer =
+                        _issuedByCourseId.containsKey(course.id);
+
                     return Card(
                       clipBehavior: Clip.antiAlias,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Cinta superior estilo diploma blockchain
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 16,
@@ -273,7 +377,8 @@ class CertificatesScreen extends StatelessWidget {
                                     vertical: 3,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: Colors.white.withValues(alpha: 0.14),
+                                    color:
+                                        Colors.white.withValues(alpha: 0.14),
                                     borderRadius: BorderRadius.circular(8),
                                   ),
                                   child: Text(
@@ -288,14 +393,14 @@ class CertificatesScreen extends StatelessWidget {
                               ],
                             ),
                           ),
-
                           Padding(
                             padding: const EdgeInsets.all(16),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
                                   children: [
                                     Expanded(
                                       child: Column(
@@ -373,14 +478,16 @@ class CertificatesScreen extends StatelessWidget {
                                           style: Theme.of(context)
                                               .textTheme
                                               .labelSmall
-                                              ?.copyWith(fontFamily: 'monospace'),
+                                              ?.copyWith(
+                                                  fontFamily: 'monospace'),
                                         ),
                                       ),
                                       IconButton(
                                         visualDensity: VisualDensity.compact,
                                         tooltip:
                                             AppStrings.get(lang, 'copyHash'),
-                                        icon: const Icon(Icons.copy, size: 16),
+                                        icon:
+                                            const Icon(Icons.copy, size: 16),
                                         onPressed: () {
                                           Clipboard.setData(
                                             ClipboardData(
@@ -404,19 +511,50 @@ class CertificatesScreen extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(height: 12),
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: FilledButton.icon(
-                                    onPressed: () =>
-                                        _shareCertificate(cert, lang),
-                                    icon: const Icon(
-                                      Icons.share_outlined,
-                                      size: 18,
+                                Wrap(
+                                  alignment: WrapAlignment.end,
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    if (!isIssuedOnServer)
+                                      OutlinedButton.icon(
+                                        onPressed: _issuingCourseId ==
+                                                course.id
+                                            ? null
+                                            : () => _issueRealCertificate(
+                                                course, lang),
+                                        icon: _issuingCourseId == course.id
+                                            ? const SizedBox(
+                                                width: 14,
+                                                height: 14,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                        strokeWidth: 2),
+                                              )
+                                            : const Icon(
+                                                Icons.token_outlined,
+                                                size: 18),
+                                        label: Text(
+                                          lang == 'en'
+                                              ? 'Issue on Chain'
+                                              : lang == 'fr'
+                                                  ? 'Émettre sur chaîne'
+                                                  : 'Emitir en Blockchain',
+                                        ),
+                                      ),
+                                    FilledButton.icon(
+                                      onPressed: () =>
+                                          _shareCertificate(cert, lang),
+                                      icon: const Icon(
+                                        Icons.share_outlined,
+                                        size: 18,
+                                      ),
+                                      label: Text(
+                                        AppStrings.get(
+                                            lang, 'shareAchievement'),
+                                      ),
                                     ),
-                                    label: Text(
-                                      AppStrings.get(lang, 'shareAchievement'),
-                                    ),
-                                  ),
+                                  ],
                                 ),
                               ],
                             ),

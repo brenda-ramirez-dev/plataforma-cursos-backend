@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../l10n/app_strings.dart';
 import '../models/course_model.dart';
 import '../providers/settings_provider.dart';
+import '../services/payment_certificate_service.dart';
 
 class PaymentScreen extends StatefulWidget {
   final CourseModel course;
@@ -44,7 +45,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
     _cvvController.text = '123';
   }
 
-  String _generateMockTransactionId() {
+  String _generateFallbackTxId() {
     final randomCode = 100000 + Random().nextInt(900000);
     return _selectedGateway == 'stripe'
         ? 'pi_3Sandbox_$randomCode'
@@ -58,55 +59,76 @@ class _PaymentScreenState extends State<PaymentScreen> {
 
     setState(() => _isProcessing = true);
 
-    await Future.delayed(const Duration(milliseconds: 900));
-    if (!mounted) return;
+    try {
+      final paymentData = await PaymentCertificateService.checkout(
+        courseId: widget.course.id,
+        provider: _selectedGateway,
+      );
 
-    setState(() => _isProcessing = false);
-    final txId = _generateMockTransactionId();
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
 
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogCtx) {
-        final colors = Theme.of(dialogCtx).colorScheme;
-        return AlertDialog(
-          icon: Icon(Icons.check_circle_rounded, size: 52, color: colors.primary),
-          title: Text(AppStrings.get(lang, 'paymentSuccess')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                widget.course.getTitle(lang),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                '${AppStrings.get(lang, 'gatewayUsed')}: ${_selectedGateway.toUpperCase()}',
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${AppStrings.get(lang, 'totalToPay')}: \$${widget.course.price.toStringAsFixed(2)} MXN',
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${AppStrings.get(lang, 'transactionId')}: $txId',
-                style: Theme.of(dialogCtx).textTheme.bodySmall,
+      final txId = (paymentData['providerTransactionId'] ??
+              paymentData['provider_transaction_id'] ??
+              paymentData['transactionId'] ??
+              paymentData['id'] ??
+              _generateFallbackTxId())
+          .toString();
+
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogCtx) {
+          final colors = Theme.of(dialogCtx).colorScheme;
+          return AlertDialog(
+            icon: Icon(Icons.check_circle_rounded,
+                size: 52, color: colors.primary),
+            title: Text(AppStrings.get(lang, 'paymentSuccess')),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  widget.course.getTitle(lang),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '${AppStrings.get(lang, 'gatewayUsed')}: ${_selectedGateway.toUpperCase()}',
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${AppStrings.get(lang, 'totalToPay')}: \$${widget.course.price.toStringAsFixed(2)} MXN',
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${AppStrings.get(lang, 'transactionId')}: $txId',
+                  style: Theme.of(dialogCtx).textTheme.bodySmall,
+                ),
+              ],
+            ),
+            actions: [
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(dialogCtx).pop();
+                  Navigator.of(context).pop(true);
+                },
+                child: Text(AppStrings.get(lang, 'backToCatalog')),
               ),
             ],
-          ),
-          actions: [
-            FilledButton(
-              onPressed: () {
-                Navigator.of(dialogCtx).pop();
-                Navigator.of(context).pop(true);
-              },
-              child: Text(AppStrings.get(lang, 'backToCatalog')),
-            ),
-          ],
-        );
-      },
-    );
+          );
+        },
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Theme.of(context).colorScheme.error,
+        ),
+      );
+    }
   }
 
   @override
@@ -146,24 +168,29 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       children: [
                         Text(
                           AppStrings.get(lang, 'orderSummary'),
-                          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                                color: colors.primary,
-                                fontWeight: FontWeight.bold,
-                              ),
+                          style:
+                              Theme.of(context).textTheme.labelLarge?.copyWith(
+                                    color: colors.primary,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                         ),
                         const SizedBox(height: 8),
                         Text(
                           widget.course.getTitle(lang),
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(
                                 fontWeight: FontWeight.bold,
                               ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           '${widget.course.instructor} • ${widget.course.durationHours} ${AppStrings.get(lang, 'hours')}',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
                         ),
                         const Divider(height: 24),
                         Row(
@@ -175,7 +202,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
                             ),
                             Text(
                               '\$${widget.course.price.toStringAsFixed(2)} MXN',
-                              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleLarge
+                                  ?.copyWith(
                                     color: colors.primary,
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -200,7 +230,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       RadioListTile<String>(
                         value: 'stripe',
                         groupValue: _selectedGateway,
-                        onChanged: (val) => setState(() => _selectedGateway = val!),
+                        onChanged: (val) =>
+                            setState(() => _selectedGateway = val!),
                         secondary: const Icon(Icons.credit_card),
                         title: Text(AppStrings.get(lang, 'stripeLabel')),
                         subtitle: Text(AppStrings.get(lang, 'stripeDesc')),
@@ -209,8 +240,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
                       RadioListTile<String>(
                         value: 'paypal',
                         groupValue: _selectedGateway,
-                        onChanged: (val) => setState(() => _selectedGateway = val!),
-                        secondary: const Icon(Icons.account_balance_wallet_outlined),
+                        onChanged: (val) =>
+                            setState(() => _selectedGateway = val!),
+                        secondary:
+                            const Icon(Icons.account_balance_wallet_outlined),
                         title: Text(AppStrings.get(lang, 'paypalLabel')),
                         subtitle: Text(AppStrings.get(lang, 'paypalDesc')),
                       ),
@@ -232,7 +265,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
                               child: TextButton.icon(
                                 onPressed: _fillSandboxCard,
                                 icon: const Icon(Icons.auto_fix_high, size: 18),
-                                label: Text(AppStrings.get(lang, 'fillTestCard')),
+                                label:
+                                    Text(AppStrings.get(lang, 'fillTestCard')),
                               ),
                             ),
                             TextFormField(
@@ -268,11 +302,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
                                   child: TextFormField(
                                     controller: _expiryController,
                                     decoration: InputDecoration(
-                                      labelText: AppStrings.get(lang, 'expiryDate'),
+                                      labelText:
+                                          AppStrings.get(lang, 'expiryDate'),
                                     ),
-                                    validator: (v) => (v == null || v.trim().isEmpty)
-                                        ? AppStrings.get(lang, 'requiredField')
-                                        : null,
+                                    validator: (v) =>
+                                        (v == null || v.trim().isEmpty)
+                                            ? AppStrings.get(
+                                                lang, 'requiredField')
+                                            : null,
                                   ),
                                 ),
                                 const SizedBox(width: 12),
@@ -284,9 +321,11 @@ class _PaymentScreenState extends State<PaymentScreen> {
                                     decoration: InputDecoration(
                                       labelText: AppStrings.get(lang, 'cvv'),
                                     ),
-                                    validator: (v) => (v == null || v.length < 3)
-                                        ? AppStrings.get(lang, 'requiredField')
-                                        : null,
+                                    validator: (v) =>
+                                        (v == null || v.length < 3)
+                                            ? AppStrings.get(
+                                                lang, 'requiredField')
+                                            : null,
                                   ),
                                 ),
                               ],
@@ -305,12 +344,14 @@ class _PaymentScreenState extends State<PaymentScreen> {
                         children: [
                           Row(
                             children: [
-                              Icon(Icons.verified_user_outlined, color: colors.primary),
+                              Icon(Icons.verified_user_outlined,
+                                  color: colors.primary),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   '${AppStrings.get(lang, 'paypalAccount')}: ${widget.userEmail}',
-                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold),
                                 ),
                               ),
                             ],
@@ -318,7 +359,10 @@ class _PaymentScreenState extends State<PaymentScreen> {
                           const SizedBox(height: 8),
                           Text(
                             AppStrings.get(lang, 'paypalNote'),
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(
                                   color: colors.onSurfaceVariant,
                                 ),
                           ),

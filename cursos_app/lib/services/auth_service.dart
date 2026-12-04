@@ -82,17 +82,6 @@ class AuthService {
     throw Exception(message);
   }
 
-  static Future loginOrCreateDemoStudent() async {
-    const demoEmail = 'alumno@cursoscloud.com';
-    const demoPass = 'AlumnoCursos2026!';
-    try {
-      return await login(demoEmail, demoPass);
-    } catch (_) {
-      await registerStudent('Alumno Demo', demoEmail, demoPass);
-      return await login(demoEmail, demoPass);
-    }
-  }
-
   static void logout() {
     token = null;
     currentUser = null;
